@@ -1,0 +1,36 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ignite-dashboard
+
+# Ignite 설정
+ignite:
+  # 폴링 간격 (초)
+  pollInterval: 15
+  # 클러스터 노드 설정
+  clusterNodes:
+    - name: node1
+      pid: null
+      host: localhost
+      port: 1099
+
+# 로깅 설정
+logging:
+  level:
+    com.ignite: DEBUG
+    org.springframework.web: INFO
+    org.springframework.messaging: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# Actuator 설정
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always 

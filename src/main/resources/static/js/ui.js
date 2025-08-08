@@ -1,0 +1,127 @@
+/**
+ * UI 관리 클래스
+ */
+class UIManager {
+    constructor(configManager) {
+        this.configManager = configManager;
+        this.lastUpdateTime = null;
+        this.nextUpdateTime = null;
+        this.countdownTimer = null;
+        this.isPaused = false;
+    }
+    
+    /**
+     * 연결 상태 업데이트
+     */
+    updateConnectionStatus(connected) {
+        const statusElement = document.getElementById('connectionStatus');
+        if (!statusElement) return;
+
+        if (connected) {
+            statusElement.className = 'badge bg-success';
+            statusElement.innerHTML = '<i class="fas fa-circle"></i> 연결됨';
+        } else {
+            statusElement.className = 'badge bg-danger';
+            statusElement.innerHTML = '<i class="fas fa-circle"></i> 연결 끊김';
+        }
+    }
+
+    updateData(metrics) {
+        this.updateOverview(metrics);
+    }
+
+    /**
+     * 개요 정보 업데이트
+     */
+    updateOverview(metrics) {
+        this.updateElement('totalNodes', metrics.totalNodes);
+        this.updateElement('activeNodes', metrics.activeNodes);
+        
+        const clusterStatus = metrics.nodes.some(node => node.connected) ? '정상' : '비정상';
+        this.updateElement('clusterStatus', clusterStatus);
+    }
+
+    /**
+     * 마지막 업데이트 시간 업데이트
+     */
+    updateLastUpdate() {
+        const now = new Date();
+        this.lastUpdateTime = now;
+        const timeString = now.toLocaleTimeString('ko-KR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        });
+        this.updateElement('lastUpdate', timeString);
+
+        // pause 상태가 아닐 때만 타이머 시작
+        if (!this.isPaused) {        
+            this.startCountdownTimer();
+        }
+    }
+
+    /**
+     * 요소 업데이트 헬퍼
+     */
+    updateElement(elementId, value) {
+        const element = document.getElementById(elementId);
+        if (element) {
+            element.textContent = value;
+        }
+    }
+
+    /**
+     * 카운트다운 타이머 시작
+     */
+    startCountdownTimer() {
+        // pause 상태면 타이머 시작하지 않음
+        if (this.isPaused) {
+            return;
+        }
+
+        clearInterval(this.countdownTimer);
+        const pollInterval = this.configManager.getPollInterval();
+        document.getElementById('nextUpdate').textContent = `${pollInterval.toString()-1}` + ' sec';
+        this.nextUpdateTime = new Date(Date.now() + pollInterval * 1000);
+        this.countdownTimer = setInterval(() => {
+            this.updateCountdown();
+        }, 1000);        
+    }
+
+    /**
+     * 카운트다운 업데이트
+     */
+    updateCountdown() {
+        // pause 상태면 타이머 중지
+        if (this.isPaused) {
+            clearInterval(this.countdownTimer);
+            return;
+        }
+
+        const timeLeft = Math.max(0, Math.floor((this.nextUpdateTime - new Date()) / 1000));
+        const nextUpdateElement = document.getElementById('nextUpdate');
+        if (nextUpdateElement) {
+            if (timeLeft > 0) {
+                nextUpdateElement.textContent = `${timeLeft.toString()}` + ' sec';
+            } else {
+                nextUpdateElement.textContent = '0 sec';
+                clearInterval(this.countdownTimer);
+            }
+        }
+    }
+    
+    /**
+     * Pause 상태 설정
+     */
+    setPaused(paused) {
+        this.isPaused = paused;
+        if (paused) {
+            clearInterval(this.countdownTimer);
+            this.countdownTimer = null;
+            document.getElementById('nextUpdate').textContent = 'Paused';
+        } else {
+            document.getElementById('nextUpdate').textContent = 'Waiting...';
+        }
+    }    
+} 

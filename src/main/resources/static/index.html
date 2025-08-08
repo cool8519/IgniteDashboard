@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Apache Ignite Monitoring Dashboard</title>
+    <link href="vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="css/base.css" rel="stylesheet">
+    <link href="css/components.css" rel="stylesheet">
+    <script src="vendor/chartjs/chart.umd.min.js"></script>
+    <script src="vendor/sockjs/sockjs.min.js"></script>
+    <script src="vendor/stomp/stomp.min.js"></script>
+</head>
+<body>
+    <div class="container-fluid">
+        <!-- 헤더 -->
+        <div class="row dashboard-header">
+            <div class="col">
+                <h1><i class="fas fa-fire"></i> Apache Ignite Monitoring Dashboard</h1>
+            </div>
+            <div class="col-auto">
+                <div class="connection-status">
+                    <span id="connectionStatus" class="badge bg-secondary">
+                        <i class="fas fa-circle"></i> 연결 중...
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 공통 업데이트 정보 -->
+        <div class="row mb-3">
+            <div class="col">
+                <div class="update-info">
+                    <div class="d-flex justify-content-end align-items-center">
+                        <div class="update-status me-3">
+                            Last Update: <span id="lastUpdate">-</span> / Next: <span id="nextUpdate">-</span>
+                        </div>
+                        <div class="update-controls">
+                            <button id="pauseResumeBtn" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-pause"></i> Pause
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 탭 네비게이션 -->
+        <ul class="nav nav-tabs mb-4" id="dashboardTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="cluster-tab" data-bs-toggle="tab" data-bs-target="#cluster" type="button" role="tab">
+                    <i class="fas fa-sitemap"></i> 클러스터
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="nodes-tab" data-bs-toggle="tab" data-bs-target="#nodes" type="button" role="tab">
+                    <i class="fas fa-server"></i> 노드
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="cache-tab" data-bs-toggle="tab" data-bs-target="#cache" type="button" role="tab">
+                    <i class="fas fa-database"></i> 캐시/데이터
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="network-tab" data-bs-toggle="tab" data-bs-target="#network" type="button" role="tab">
+                    <i class="fas fa-network-wired"></i> 네트워크
+                </button>
+            </li>
+        </ul>
+
+        <!-- 탭 콘텐츠 -->
+        <div class="tab-content" id="dashboardTabContent">
+            <!-- 클러스터 탭 -->
+            <div class="tab-pane fade show active" id="cluster" role="tabpanel">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <div class="metric-label">전체 노드 수</div>
+                            <div class="metric-value" id="totalNodes">-</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <div class="metric-label">활성 노드 수</div>
+                            <div class="metric-value" id="activeNodes">-</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="metric-card">
+                            <div class="metric-label">클러스터 상태</div>
+                            <div class="metric-value" id="clusterStatus">-</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-12 mb-4">
+                    <div class="cache-metric-card">
+                        <div class="card-header">
+                            <div class="card-header-content">
+                                <span class="card-header-title"><i class="fas fa-tasks"></i> 상태</span>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="chart-wrapper loading" style="height: 300px;">
+                                    <canvas id="status-topology-chart"></canvas>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="chart-wrapper loading" style="height: 300px;">
+                                    <canvas id="status-node-chart"></canvas>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="chart-wrapper loading" style="height: 300px;">
+                                    <canvas id="status-busytime-chart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 노드 탭 -->
+            <div class="tab-pane fade" id="nodes" role="tabpanel">
+                <div class="row">
+                    <!-- CPU 카드 -->
+                    <div class="col-md-12 mb-4">
+                        <div class="cache-metric-card">
+                            <div class="card-header">
+                                <div class="card-header-content">
+                                    <span class="card-header-title"><i class="fas fa-microchip"></i> CPU</span>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="cpu-system-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="cpu-process-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Memory 카드 -->
+                    <div class="col-md-12 mb-4">
+                        <div class="cache-metric-card">
+                            <div class="card-header">
+                                <div class="card-header-content">
+                                    <span class="card-header-title"><i class="fas fa-memory"></i> Memory</span>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="memory-heap-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="memory-nonheap-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Thread 카드 -->
+                    <div class="col-md-12 mb-4">
+                        <div class="cache-metric-card">
+                            <div class="card-header">
+                                <div class="card-header-content">
+                                    <span class="card-header-title"><i class="fas fa-gears"></i> Thread</span>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="thread-count-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 캐시/데이터 탭 -->
+            <div class="tab-pane fade" id="cache" role="tabpanel">
+                <div id="cacheList"></div>
+            </div>
+
+            <!-- 네트워크 탭 -->
+            <div class="tab-pane fade" id="network" role="tabpanel">
+                <div class="row">
+                    <!-- Queue 카드 -->
+                    <div class="col-md-12 mb-4">
+                        <div class="cache-metric-card">
+                            <div class="card-header">
+                                <div class="card-header-content">
+                                    <span class="card-header-title"><i class="fas fa-clock"></i> Queue</span>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="queue-outbound-msg-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="queue-worker-msg-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Discovery 카드 -->
+                    <div class="col-md-12 mb-4">
+                        <div class="cache-metric-card">
+                            <div class="card-header">
+                                <div class="card-header-content">
+                                    <span class="card-header-title"><i class="fas fa-search"></i> Discovery</span>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="discovery-processed-msg-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="discovery-received-msg-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Communication 카드 -->
+                    <div class="col-md-12 mb-4">
+                        <div class="cache-metric-card">
+                            <div class="card-header">
+                                <div class="card-header-content">
+                                    <span class="card-header-title"><i class="fas fa-exchange-alt"></i> Communication</span>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="comm-sent-msg-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="comm-received-msg-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="comm-sent-bytes-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="chart-wrapper loading" style="height: 300px;">
+                                        <canvas id="comm-received-bytes-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/websocket.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/charts_cluster.js"></script>
+    <script src="js/charts_node.js"></script>
+    <script src="js/charts_cache.js"></script>
+    <script src="js/charts_network.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/dashboard.js"></script>
+</body>
+</html> 
