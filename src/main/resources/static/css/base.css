@@ -36,6 +36,43 @@ body {
     border: 1px solid #e9ecef;
 }
 
+.update-stats {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.update-stat {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: #6c757d;
+}
+
+.update-stat i {
+    color: #007bff;
+    width: 14px;
+    text-align: center;
+}
+
+.update-stat span {
+    font-weight: 500;
+    color: #495057;
+}
+
+/* 업데이트 영역 우측 컨트롤 가로 정렬 및 줄바꿈 방지 */
+.update-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.update-status {
+    white-space: nowrap;
+}
+
 /* 탭 네비게이션 */
 .nav-tabs .nav-link {
     color: #495057;
@@ -104,4 +141,98 @@ body {
 
 .text-secondary {
     color: #6c757d !important;
+}
+
+/* Footer 스타일 */
+.dashboard-footer {
+    background: #f8f9fa;
+    color: #6c757d;
+    padding: 1rem 0;
+    margin-top: 3rem;
+    border-top: 1px solid #e9ecef;
+}
+
+.footer-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.footer-text {
+    font-weight: 500;
+    font-size: 0.95rem;
+}
+
+.footer-text i {
+    color: #007bff;
+    margin-right: 0.5rem;
+}
+
+.footer-description {
+    margin-top: 0.5rem;
+}
+
+.footer-copyright small {
+    color: #6c757d;
+    font-size: 0.8rem;
+}
+
+.footer-version {
+    background: #e9ecef;
+    padding: 0.25rem 0.75rem;
+    border-radius: 15px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    border: 1px solid #dee2e6;
+    color: #6c757d;
+}
+
+
+
+/* Footer 호버 효과 */
+.footer-version:hover {
+    background: #dee2e6;
+    transform: scale(1.05);
+    transition: all 0.2s ease;
+}
+
+/* Footer 애니메이션 */
+@keyframes footerFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.dashboard-footer {
+    animation: footerFadeIn 0.5s ease-out;
+}
+
+/* 반응형 스타일 */
+@media (max-width: 768px) {
+    .update-stats {
+        justify-content: center;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+    
+    .update-controls {
+        justify-content: center;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    
+    .footer-info {
+        justify-content: center;
+        margin-bottom: 1rem;
+    }
+    
+    .footer-copyright {
+        text-align: center !important;
+        margin-top: 1rem;
+    }
 } 

@@ -8,6 +8,7 @@ class ChartManager {
         this.clusterCharts = new ClusterCharts(this.configManager, this.uiManager);
         this.nodeCharts = new NodeCharts(this.configManager, this.uiManager);
         this.cacheCharts = new CacheCharts(this.configManager, this.uiManager);
+        this.storageCharts = new StorageCharts(this.configManager, this.uiManager);
         this.networkCharts = new NetworkCharts(this.configManager, this.uiManager);
     }
 
@@ -18,6 +19,7 @@ class ChartManager {
         this.clusterCharts.initAllCharts();
         this.nodeCharts.initAllCharts();
         this.cacheCharts.initAllCharts();
+        this.storageCharts.initAllCharts();
         this.networkCharts.initAllCharts();
     }
 
@@ -25,12 +27,10 @@ class ChartManager {
      * 차트 업데이트
      */
     updateCharts(metrics) {
-        // 마지막 메트릭 저장
-        this.lastMetrics = { nodes: nodes };
-
         this.updateClusterCharts(metrics);
         this.updateNodeCharts(metrics);
         this.updateCacheCharts(metrics);
+        this.updateStorageCharts(metrics);
         this.updateNetworkCharts(metrics);
     }
 
@@ -74,6 +74,20 @@ class ChartManager {
         console.log(`캐시 차트 업데이트: ${nodes.length}개 노드`);
 
         this.cacheCharts.updateAllCharts(metrics.nodes);
+    }
+
+    /**
+     * 스토리지 차트 업데이트
+     */
+    updateStorageCharts(metrics) {
+        if (!metrics || metrics.nodes.length === 0) {
+            console.log('스토리지 차트 업데이트: 스토리지 데이터 없음');
+            return;
+        }
+
+        console.log(`스토리지 차트 업데이트: ${metrics.nodes.length}개 노드`);
+
+        this.storageCharts.updateAllCharts(metrics.nodes);
     }
 
     /**

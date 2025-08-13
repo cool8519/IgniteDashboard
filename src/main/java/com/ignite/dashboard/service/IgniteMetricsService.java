@@ -16,6 +16,7 @@ import javax.management.openmbean.TabularData;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -35,6 +36,12 @@ public class IgniteMetricsService {
 
     // 연결 상태 캐시
     private final Map<String, MBeanServerConnection> connections = new ConcurrentHashMap<>();
+    
+    // 병렬 처리를 위한 스레드 풀
+    private final java.util.concurrent.ExecutorService executorService = 
+        java.util.concurrent.Executors.newFixedThreadPool(
+            Math.max(2, Runtime.getRuntime().availableProcessors())
+        );
 
     /**
      * 노드 연결 가져오기
@@ -65,7 +72,7 @@ public class IgniteMetricsService {
         // 1. PID 기반 연결 시도
         if (node.getPid() != null) {
             try {
-                logger.info("노드 {} PID 기반 연결 시도: {}", nodeKey, node.getPid());
+                logger.debug("노드 {} PID 기반 연결 시도: {}", nodeKey, node.getPid());
                 newConnection = jmxConnectionService.connectByPid(node.getPid());
             } catch (IOException e) {
                 logger.warn("노드 {} PID {} 연결 실패, 원격 연결 시도: {}", nodeKey, node.getPid(), e.getMessage());
@@ -75,7 +82,7 @@ public class IgniteMetricsService {
         // 2. PID 연결 실패 시 또는 PID 정보가 없을 경우 원격 연결 시도
         if (newConnection == null) {
             try {
-                logger.info("노드 {} 원격 연결 시도: {}:{}", nodeKey, node.getHost(), node.getPort());
+                logger.debug("노드 {} 원격 연결 시도: {}:{}", nodeKey, node.getHost(), node.getPort());
                 newConnection = jmxConnectionService.connectByRemote(node.getHost(), node.getPort());
             } catch (IOException e) {
                 logger.error("노드 {} 원격 연결 실패: {}", nodeKey, e.getMessage());
@@ -92,39 +99,103 @@ public class IgniteMetricsService {
     }
     
     /**
-     * 연결 정리
+     * 연결 및 리소스 정리
      */
     public void cleanupConnections() {
-        logger.info("JMX 연결 정리 시작");
+        logger.info("JMX 연결 및 스레드 풀 정리 시작");
         connections.clear();
-        logger.info("JMX 연결 정리 완료");
+        
+        // 스레드 풀 종료
+        if (!executorService.isShutdown()) {
+            executorService.shutdown();
+            try {
+                if (!executorService.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    executorService.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
+        
+        logger.info("JMX 연결 및 스레드 풀 정리 완료");
     }
 
     /**
-     * 전체 클러스터 메트릭 수집
+     * 전체 클러스터 메트릭 수집 (병렬 처리)
      */
     public ClusterMetrics collectClusterMetrics() {
-        logger.info("=== 클러스터 메트릭 수집 시작 ===");
+        logger.info("=== 클러스터 메트릭 수집 시작 (병렬 처리) ===");
+        long startTime = System.currentTimeMillis();
         ClusterMetrics clusterMetrics = new ClusterMetrics();
         List<NodeMetrics> nodeMetricsList = new ArrayList<>();
 
-        for (IgniteProperties.ClusterNode node : igniteProperties.getClusterNodes()) {
-            logger.info("노드 {} 메트릭 수집 시작", node.getName());
-            try {
-                NodeMetrics nodeMetrics = collectNodeMetrics(node);
-                if (nodeMetrics != null) {
-                    nodeMetricsList.add(nodeMetrics);
-                    logger.info("노드 {} 메트릭 수집 완료 - 연결상태: {}", node.getName(), nodeMetrics.isConnected());
+        // 병렬 처리를 위한 CompletableFuture 리스트 생성 (커스텀 스레드 풀 사용)
+        List<CompletableFuture<NodeMetrics>> futures = igniteProperties.getClusterNodes().stream()
+                .map(node -> CompletableFuture.supplyAsync(() -> {
+                    logger.debug("노드 {} 메트릭 수집 시작", node.getName());
+                    try {
+                        NodeMetrics nodeMetrics = collectNodeMetrics(node);
+                        if (nodeMetrics != null) {
+                            logger.debug("노드 {} 메트릭 수집 완료 - 연결상태: {}", node.getName(), nodeMetrics.isConnected());
+                            return nodeMetrics;
+                        } else {
+                            // null 반환 시 실패 노드로 처리
+                            NodeMetrics failedNode = new NodeMetrics();
+                            failedNode.setNodeName(node.getName());
+                            failedNode.setConnected(false);
+                            failedNode.setErrorMessage("메트릭 수집 실패");
+                            return failedNode;
+                        }
+                    } catch (Exception e) {
+                        logger.error("노드 {} 메트릭 수집 실패: {}", node.getName(), e.getMessage());
+                        // 실패한 노드 정보도 포함
+                        NodeMetrics failedNode = new NodeMetrics();
+                        failedNode.setNodeName(node.getName());
+                        failedNode.setConnected(false);
+                        failedNode.setErrorMessage(e.getMessage());
+                        return failedNode;
+                    }
+                }, executorService))
+                .collect(Collectors.toList());
+
+        // 모든 비동기 작업 완료 대기
+        CompletableFuture<Void> allFutures = CompletableFuture.allOf(
+                futures.toArray(new CompletableFuture[0])
+        );
+
+        try {
+            // 모든 작업이 완료될 때까지 대기 (30초 타임아웃)
+            allFutures.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            
+            // 결과 수집
+            for (CompletableFuture<NodeMetrics> future : futures) {
+                try {
+                    NodeMetrics nodeMetrics = future.get();
+                    if (nodeMetrics != null) {
+                        nodeMetricsList.add(nodeMetrics);
+                    }
+                } catch (Exception e) {
+                    logger.error("노드 메트릭 결과 처리 실패: {}", e.getMessage());
                 }
-            } catch (Exception e) {
-                logger.error("노드 {} 메트릭 수집 실패: {}", node.getName(), e.getMessage());
-                // 실패한 노드 정보도 포함
-                NodeMetrics failedNode = new NodeMetrics();
-                failedNode.setNodeName(node.getName());
-                failedNode.setConnected(false);
-                failedNode.setErrorMessage(e.getMessage());
-                nodeMetricsList.add(failedNode);
             }
+        } catch (java.util.concurrent.TimeoutException e) {
+            logger.error("병렬 메트릭 수집 타임아웃 (30초 초과): {}", e.getMessage());
+            // 타임아웃 발생 시 완료된 작업들의 결과만 수집
+            for (CompletableFuture<NodeMetrics> future : futures) {
+                if (future.isDone()) {
+                    try {
+                        NodeMetrics nodeMetrics = future.get();
+                        if (nodeMetrics != null) {
+                            nodeMetricsList.add(nodeMetrics);
+                        }
+                    } catch (Exception ex) {
+                        logger.error("타임아웃 후 노드 메트릭 결과 처리 실패: {}", ex.getMessage());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            logger.error("병렬 메트릭 수집 중 오류 발생: {}", e.getMessage(), e);
         }
 
         clusterMetrics.setNodes(nodeMetricsList);
@@ -132,8 +203,9 @@ public class IgniteMetricsService {
         clusterMetrics.setTotalNodes(nodeMetricsList.size());
         clusterMetrics.setActiveNodes((int) nodeMetricsList.stream().filter(NodeMetrics::isConnected).count());
 
-        logger.info("=== 클러스터 메트릭 수집 완료 - 전체: {} 노드, 활성: {} 노드 ===", 
-                clusterMetrics.getTotalNodes(), clusterMetrics.getActiveNodes());
+        long duration = System.currentTimeMillis() - startTime;
+        logger.info("=== 클러스터 메트릭 수집 완료 (병렬 처리) - 전체: {} 노드, 활성: {} 노드, 소요시간: {}ms ===", 
+                clusterMetrics.getTotalNodes(), clusterMetrics.getActiveNodes(), duration);
         
         return clusterMetrics;
     }
@@ -178,7 +250,7 @@ public class IgniteMetricsService {
             logger.debug("노드 {} - 네트워크 메트릭 수집 시작", node.getName());
             collectNetworkMetrics(connection, metrics);
 
-            logger.info("노드 {} 메트릭 수집 완료 - 캐시: {}개, JVM: {}, 네트워크: {}", 
+            logger.debug("노드 {} 메트릭 수집 완료 - 캐시: {}개, JVM: {}, 네트워크: {}", 
                     node.getName(),
                     metrics.getCacheMetrics() != null ? metrics.getCacheMetrics().size() : 0,
                     metrics.getJvmMetrics() != null ? "수집됨" : "수집실패",
@@ -248,44 +320,50 @@ public class IgniteMetricsService {
                 String cacheMBean = "org.apache:clsLdr=*,igniteInstanceName=*,group=" + cacheName + ",name=\"org.apache.ignite.internal.processors.cache.CacheLocalMetricsMXBeanImpl\"";
                 logger.debug("캐시 {} MBean 쿼리: {}", cacheName, cacheMBean);
                 
-                Map<String, Object> cacheData = jmxConnectionService.getAttributes(connection, cacheMBean,
-                        "CacheSize", "CacheGets", "CachePuts", "CacheRemovals", "CacheHits", "CacheMisses", "CacheHitPercentage",
-                        "OffHeapEntriesCount", "CacheEvictions", "AveragePutTime", "AverageGetTime");
-                
-                logger.debug("캐시 {} 메트릭 결과: {}", cacheName, cacheData);
-                cacheMetrics.put(cacheName, cacheData);
+                ObjectName cacheObjectName = jmxConnectionService.getObjectName(connection, cacheMBean);
+                if (cacheObjectName == null) {
+                    logger.warn("캐시 {} MBean 이름 조회 실패: persistentEnabled가 false인 경우, 메트릭 수집 불가", cacheName);
+                } else {
+                    logger.debug("캐시 {} MBean 이름: {}", cacheName, cacheObjectName);
+                    Map<String, Object> cacheData = jmxConnectionService.getAttributes(connection, cacheMBean,
+                    "CacheSize", "CacheGets", "CachePuts", "CacheRemovals", "CacheHits", "CacheMisses", "CacheHitPercentage",
+                    "OffHeapEntriesCount", "CacheEvictions", "AveragePutTime", "AverageGetTime");
+            
+                    logger.debug("캐시 {} 메트릭 결과: {}", cacheName, cacheData);
+                    cacheMetrics.put(cacheName, cacheData);
+                }                
             }
             
             metrics.setCacheMetrics(cacheMetrics);
-            logger.info("캐시 메트릭 수집 완료: {}개 캐시", cacheMetrics.size());
+            logger.debug("캐시 메트릭 수집 완료: {}개 캐시", cacheMetrics.size());
         } catch (Exception e) {
             logger.warn("캐시 메트릭 수집 실패: {}", e.getMessage());
         }
     }
 
     /**
-     * 스토리지 이름 목록 조회
+     * 데이터 리전 이름 목록 조회
      */
-    private Set<String> getStorageNames(MBeanServerConnection connection) {
+    private Set<String> getDataRegionNames(MBeanServerConnection connection) {
         Set<String> storageNames = new HashSet<>();
         try {
-            // 스토리지 MBean 패턴으로 조회
+            // 데이터 리전 MBean 패턴으로 조회
             String pattern = "org.apache:clsLdr=*,igniteInstanceName=*,group=DataRegionMetrics,name=*";
-            logger.debug("스토리지 MBean 패턴 쿼리: {}", pattern);            
+            logger.debug("데이터 리전 MBean 패턴 쿼리: {}", pattern);            
             Set<ObjectName> objNames = jmxConnectionService.getObjectNames(connection, pattern);
             Iterator<ObjectName> it = objNames.iterator();
             while (it.hasNext()) {
                 ObjectName objName = it.next();
                 String storageName = (String) objName.getKeyProperty("name");
-                logger.debug("스토리지 이름: {}", storageName);
+                logger.debug("데이터 리전 이름: {}", storageName);
                 if (!storageName.endsWith("MemPlc") && !storageName.equals("TxLog")) {
                     storageNames.add(storageName);
-                    logger.debug("스토리지 발견: {}", storageName);
+                    logger.debug("데이터 리전 발견: {}", storageName);
                 }
             }
-            logger.debug("발견된 스토리지 MBean 개수: {}", objNames.size());
+            logger.debug("발견된 데이터 리전 MBean 개수: {}", objNames.size());
         } catch (Exception e) {
-            logger.warn("스토리지 이름 조회 실패: {}", e.getMessage());
+            logger.warn("데이터 리전 이름 조회 실패: {}", e.getMessage());
         }
         return storageNames;
     }
@@ -295,28 +373,40 @@ public class IgniteMetricsService {
      */
     private void collectStorageMetrics(MBeanServerConnection connection, NodeMetrics metrics) {
         try {
-            // 스토리지 목록 조회
-            Set<String> storageNames = getStorageNames(connection);
-            logger.debug("발견된 스토리지 목록: {}", storageNames);
-            
-            Map<String, Map<String, Object>> storageMetrics = new HashMap<>();
-            for (String storageName : storageNames) {
-                String storageMBean = "org.apache:clsLdr=*,igniteInstanceName=*,group=DataRegionMetrics,name=" + storageName;
-                logger.debug("스토리지 {} MBean 쿼리: {}", storageName, storageMBean);
+            Map<String, Object> storageMetrics = new HashMap<>();
+
+            // Persistent Store
+            String persistentMBean = "org.apache:clsLdr=*,igniteInstanceName=*,group=\"Persistent Store\",name=DataStorageMetrics";
+            logger.debug("Persistent Store MBean 쿼리: {}", persistentMBean);
+
+            Map<String, Object> persistentMetrics = jmxConnectionService.getAttributes(connection, persistentMBean,
+            "TotalAllocatedSize", "OffHeapSize", "OffheapUsedSize", "WalWritingRate");
+
+            logger.debug("Persistent Store 메트릭 결과: {}", persistentMetrics);
+            storageMetrics.put("persistentStore", persistentMetrics);
+
+            // 데이터 리전
+            Set<String> regionNames = getDataRegionNames(connection);
+            logger.debug("발견된 데이터 리전 목록: {}", regionNames);
+
+            Map<String, Map<String, Object>> regionMetrics = new HashMap<>();
+            for (String regionName : regionNames) {
+                String regionMBean = "org.apache:clsLdr=*,igniteInstanceName=*,group=DataRegionMetrics,name=" + regionName;
+                logger.debug("데이터 리전 {} MBean 쿼리: {}", regionName, regionMBean);
                 
-                Map<String, Object> storageData = jmxConnectionService.getAttributes(connection, storageMBean,
+                Map<String, Object> storageData = jmxConnectionService.getAttributes(connection, regionMBean,
                         "TotalAllocatedSize", "OffHeapSize", "OffheapUsedSize", "PhysicalMemorySize", "InitialSize", "MaxSize");
                 
-                logger.debug("스토리지 메트릭 결과: {}", storageData);
-                storageMetrics.put(storageName, storageData);                
+                logger.debug("데이터 리전 메트릭 결과: {}", storageData);
+                regionMetrics.put(regionName, storageData);                
             }
+            storageMetrics.put("dataRegion", regionMetrics);
 
             metrics.setStorageMetrics(storageMetrics);
-            logger.info("스토리지 메트릭 수집 완료: {}개 캐시", storageMetrics.size());
+            logger.debug("스토리지 메트릭 수집 완료: {}개 캐시", storageMetrics.size());
         } catch (Exception e) {
             logger.warn("스토리지 메트릭 수집 실패: {}", e.getMessage());
         }
-
     }
 
     /**
@@ -353,7 +443,7 @@ public class IgniteMetricsService {
         jvmData.put("os", osData);
         
         metrics.setJvmMetrics(jvmData);
-        logger.info("JVM 메트릭 수집 완료: Memory={}, Threads={}, OS={}", 
+        logger.debug("JVM 메트릭 수집 완료: Memory={}, Threads={}, OS={}", 
                 memoryData.size(), threadData.size(), osData.size());
     }
 
@@ -381,7 +471,7 @@ public class IgniteMetricsService {
             networkData.put("discovery", discoverData);
 
             metrics.setNetworkMetrics(networkData);
-            logger.info("네트워크 메트릭 수집 완료: Communication={}, Discovery={}", commData.size(), discoverData.size());
+            logger.debug("네트워크 메트릭 수집 완료: Communication={}, Discovery={}", commData.size(), discoverData.size());
         } catch (Exception e) {
             logger.warn("네트워크 메트릭 수집 실패: {}", e.getMessage());
         }

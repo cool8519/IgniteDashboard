@@ -1,12 +1,10 @@
 package com.ignite.dashboard.service;
 
-import com.ignite.dashboard.config.IgniteProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import javax.management.MBeanServerConnection;
-import javax.management.MalformedObjectNameException;
 import javax.management.ObjectName;
 import javax.management.remote.JMXConnector;
 import javax.management.remote.JMXConnectorFactory;
@@ -14,13 +12,10 @@ import javax.management.remote.JMXServiceURL;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.net.URLClassLoader;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,7 +60,7 @@ public class JmxConnectionService {
      * PID를 통한 로컬 JMX 연결
      */
     public MBeanServerConnection connectByPid(int pid) throws IOException {
-        logger.info("PID {} 로컬 JMX 연결 시도", pid);
+        logger.debug("PID {} 로컬 JMX 연결 시도", pid);
         try {
             try {
                 addAttachToolsToClasspath();
@@ -96,7 +91,7 @@ public class JmxConnectionService {
      * 원격 JMX 연결
      */
     public MBeanServerConnection connectByRemote(String host, int port) throws IOException {
-        logger.info("원격 JMX 연결 시도: {}:{}", host, port);
+        logger.debug("원격 JMX 연결 시도: {}:{}", host, port);
         try {
             String url = String.format("service:jmx:rmi:///jndi/rmi://%s:%d/jmxrmi", host, port);
             logger.debug("원격 JMX URL: {}", url);
@@ -176,7 +171,7 @@ public class JmxConnectionService {
         ObjectName objName = null;
         Set<ObjectName> mbeanNames = getObjectNames(connection, objectNamePattern);
         if (mbeanNames.isEmpty()) {
-            logger.warn("JMX MBean을 찾을 수 없습니다. 패턴: {}", objectNamePattern);
+            logger.debug("JMX MBean을 찾을 수 없습니다. 패턴: {}", objectNamePattern);
         } else {
             objName = mbeanNames.iterator().next();
             if (mbeanNames.size() > 1) {

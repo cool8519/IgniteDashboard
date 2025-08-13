@@ -7,7 +7,6 @@ class NodeCharts {
         this.uiManager = uiManager;
         this.charts = {};
         this.dataHistory = {};
-        this.maxDataPoints = 40;
         this.initialized = false;
     }
 
@@ -91,55 +90,55 @@ class NodeCharts {
         
         try {
             const chart = new Chart(canvas, {
-            type: 'line',
-            data: {
-                    labels: [],
-                    datasets: []
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    title: {
-                        display: true,
-                        text: title,
-                        align: 'start',
-                            font: { size: 20, weight: 'bold' },
-                        padding: { top: 10, bottom: 20 },
-                        color: '#000000'
-                    },
-                    legend: {
-                        display: true,
-                        position: 'top',
-                            labels: { 
-                                color: '#333', 
-                                font: { size: 11 },
-                                usePointStyle: true
-                            }
-                    }
+                type: 'line',
+                data: {
+                        labels: [],
+                        datasets: []
                 },
-                scales: {
-                        x: {
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
                             display: true,
-                            title: {
-                                display: true,
-                                text: '시간'
-                            }
+                            text: title,
+                            align: 'start',
+                                font: { size: 20, weight: 'bold' },
+                            padding: { top: 10, bottom: 20 },
+                            color: '#000000'
                         },
-                        y: { 
-                            beginAtZero: true,
-                            title: {
-                                display: true,
-                                text: '값'
-                            }
+                        legend: {
+                            display: true,
+                            position: 'top',
+                                labels: { 
+                                    color: '#333', 
+                                    font: { size: 11 },
+                                    usePointStyle: true
+                                }
                         }
                     },
-                    interaction: {
-                        intersect: false,
-                        mode: 'index'
+                    scales: {
+                            x: {
+                                display: true,
+                                title: {
+                                    display: true,
+                                    text: '시간'
+                                }
+                            },
+                            y: { 
+                                beginAtZero: true,
+                                title: {
+                                    display: true,
+                                    text: '값'
+                                }
+                            }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'index'
+                    }
                 }
-            }
-        });
+            });
             
             // 데이터 히스토리 초기화
             this.dataHistory[canvasId] = {
@@ -190,9 +189,9 @@ class NodeCharts {
             return;
         }
         
-        this._updateCpuCharts(nodes, now);
-        this._updateMemoryCharts(nodes, now);
-        this._updateThreadCharts(nodes, now);
+        this._updateCpuCharts(connectedNodes, now);
+        this._updateMemoryCharts(connectedNodes, now);
+        this._updateThreadCharts(connectedNodes, now);
     }
 
     // 연결된 노드가 없을 때 차트 업데이트
@@ -310,10 +309,10 @@ class NodeCharts {
         });
         
         // 최대 데이터 포인트 유지
-        if (history.labels.length > this.maxDataPoints) {
+        if (history.labels.length > this.configManager.getMaxDataPoints()) {
             history.labels.shift();
             Object.keys(history.datasets).forEach(nodeName => {
-                if (history.datasets[nodeName].length > this.maxDataPoints) {
+                if (history.datasets[nodeName].length > this.configManager.getMaxDataPoints()) {
                     history.datasets[nodeName].shift();
                 }
             });
@@ -331,14 +330,16 @@ class NodeCharts {
                 backgroundColor: this._getColor(index, 0.1),
                 tension: 0.1,
                 borderWidth: 2,
-                pointRadius: 2,
+                pointRadius: 0,
                 pointHoverRadius: 4
             });
         });
         
         try {
-            chart.update('none'); // 애니메이션 없이 업데이트
-            console.log(`차트 업데이트 성공: ${chartId}, 데이터셋: ${chart.data.datasets.length}개`);
+            if (!this.uiManager.isPaused()) {
+                chart.update();
+                console.log(`차트 업데이트 성공: ${chartId}, 데이터셋: ${chart.data.datasets.length}개`);
+            }
         } catch (error) {
             console.error(`차트 업데이트 실패: ${chartId}`, error);
         }

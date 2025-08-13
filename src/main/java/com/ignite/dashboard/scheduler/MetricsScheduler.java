@@ -1,6 +1,7 @@
 package com.ignite.dashboard.scheduler;
 
 import com.ignite.dashboard.config.IgniteProperties;
+import com.ignite.dashboard.config.WebSocketEventListener;
 import com.ignite.dashboard.model.ClusterMetrics;
 import com.ignite.dashboard.service.IgniteMetricsService;
 
@@ -30,8 +31,12 @@ public class MetricsScheduler {
     @Autowired
     private SimpMessagingTemplate messagingTemplate;
 
+    @SuppressWarnings("unused")
     @Autowired
     private IgniteProperties igniteProperties;
+
+    @Autowired
+    private WebSocketEventListener webSocketEventListener;
 
     private boolean initialized = false;
 
@@ -69,7 +74,8 @@ public class MetricsScheduler {
             messagingTemplate.convertAndSend("/topic/metrics", clusterMetrics, messageHeaders);
             
             long totalTime = System.currentTimeMillis() - startTime;
-            logger.info("=== 메트릭 수집 및 전송 완료 - 총 소요시간: {}ms ===", totalTime);
+            int currentConnections = webSocketEventListener.getActiveConnections();
+            logger.info("=== 메트릭 수집 및 전송 완료 - 총 소요시간: {}ms, 활성 연결: {}개 ===", totalTime, currentConnections);
             
         } catch (Exception e) {
             long errorTime = System.currentTimeMillis() - startTime;

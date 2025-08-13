@@ -19,7 +19,7 @@ ignite:
 # 로깅 설정
 logging:
   level:
-    com.ignite: DEBUG
+    com.ignite: INFO
     org.springframework.web: INFO
     org.springframework.messaging: INFO
   pattern:

@@ -90,4 +90,24 @@ public class MetricsController {
             return ResponseEntity.internalServerError().build();
         }
     }
+    
+    /**
+     * 애플리케이션 정보 조회
+     */
+    @GetMapping("/info")
+    public ResponseEntity<Map<String, Object>> getAppInfo() {
+        try {
+            Map<String, Object> info = new HashMap<>();
+            info.put("version", "1.0.0");
+            info.put("name", "Apache Ignite Monitoring Dashboard");
+            info.put("description", "JMX 기반 실시간 모니터링 대시보드");
+            info.put("startTime", System.currentTimeMillis());
+            info.put("javaVersion", System.getProperty("java.version"));
+            info.put("springVersion", org.springframework.core.SpringVersion.getVersion());
+            return ResponseEntity.ok(info);
+        } catch (Exception e) {
+            logger.error("애플리케이션 정보 조회 실패: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
 } 

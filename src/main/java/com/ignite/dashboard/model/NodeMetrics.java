@@ -19,7 +19,7 @@ public class NodeMetrics {
     private Map<String, Map<String, Object>> cacheMetrics;
 
     // 스토리지 메트릭
-    private Map<String, Map<String, Object>> storageMetrics;
+    private Map<String, Object> storageMetrics;
 
     // JVM 메트릭
     private Map<String, Object> jvmMetrics;
@@ -84,11 +84,11 @@ public class NodeMetrics {
         this.cacheMetrics = cacheMetrics;
     }
 
-    public Map<String, Map<String, Object>> getStorageMetrics() {
+    public Map<String, Object> getStorageMetrics() {
         return storageMetrics;
     }
 
-    public void setStorageMetrics(Map<String, Map<String, Object>> storageMetrics) {
+    public void setStorageMetrics(Map<String, Object> storageMetrics) {
         this.storageMetrics = storageMetrics;
     }
 

@@ -28,7 +28,7 @@ class ConfigManager {
     /**
      * 10분 기준 maxDataPoints 계산
      */
-    calculateMaxDataPoints() {
+    getMaxDataPoints() {
         return Math.floor(600 / this.pollInterval);
     }
 

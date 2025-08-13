@@ -7,7 +7,7 @@ class UIManager {
         this.lastUpdateTime = null;
         this.nextUpdateTime = null;
         this.countdownTimer = null;
-        this.isPaused = false;
+        this.paused = false;
     }
     
     /**
@@ -45,6 +45,11 @@ class UIManager {
      * 마지막 업데이트 시간 업데이트
      */
     updateLastUpdate() {
+        // pause 상태가 아닐 때만 업데이트
+        if (this.paused) {
+            return;
+        }
+
         const now = new Date();
         this.lastUpdateTime = now;
         const timeString = now.toLocaleTimeString('ko-KR', {
@@ -54,11 +59,7 @@ class UIManager {
             hour12: false
         });
         this.updateElement('lastUpdate', timeString);
-
-        // pause 상태가 아닐 때만 타이머 시작
-        if (!this.isPaused) {        
-            this.startCountdownTimer();
-        }
+        this.startCountdownTimer();
     }
 
     /**
@@ -76,7 +77,7 @@ class UIManager {
      */
     startCountdownTimer() {
         // pause 상태면 타이머 시작하지 않음
-        if (this.isPaused) {
+        if (this.paused) {
             return;
         }
 
@@ -94,7 +95,7 @@ class UIManager {
      */
     updateCountdown() {
         // pause 상태면 타이머 중지
-        if (this.isPaused) {
+        if (this.paused) {
             clearInterval(this.countdownTimer);
             return;
         }
@@ -110,18 +111,36 @@ class UIManager {
             }
         }
     }
-    
+
     /**
-     * Pause 상태 설정
+     * Pause/Resume 토글
      */
-    setPaused(paused) {
-        this.isPaused = paused;
-        if (paused) {
+    togglePauseResume() {
+        this.paused = !this.paused;
+        const pauseResumeBtn = document.getElementById('pauseResumeBtn');
+        const nextUpdateElement = document.getElementById('nextUpdate');
+        
+        if (this.paused) {
+            // Pause 상태
             clearInterval(this.countdownTimer);
             this.countdownTimer = null;
-            document.getElementById('nextUpdate').textContent = 'Paused';
+            nextUpdateElement.textContent = 'Paused';
+            pauseResumeBtn.innerHTML = '<i class="fas fa-play"></i> Resume';
+            pauseResumeBtn.classList.add('paused');
+            console.log('업데이트 일시정지됨');
         } else {
-            document.getElementById('nextUpdate').textContent = 'Waiting...';
+            // Resume 상태
+            nextUpdateElement.textContent = 'Waiting...';
+            pauseResumeBtn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+            pauseResumeBtn.classList.remove('paused');
+            console.log('업데이트 재개됨');
         }
+    }
+
+    /**
+     * Pause 상태 확인
+     */ 
+    isPaused() {
+        return this.paused;
     }    
 } 

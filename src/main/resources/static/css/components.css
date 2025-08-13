@@ -58,38 +58,6 @@
     display: block !important;
 }
 
-/* 네트워크 탭 차트 컨테이너 */
-#network .chart-wrapper {
-    min-height: 300px !important;
-    height: 300px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    background-color: #f8f9fa !important;
-    border: 2px solid #dee2e6 !important;
-}
-
-#network .chart-wrapper canvas {
-    max-height: 250px !important;
-    max-width: 100% !important;
-    height: 250px !important;
-    width: 100% !important;
-    display: block !important;
-}
-
-/* 네트워크 탭 전체 스타일 */
-#network {
-    min-height: 600px;
-}
-
-#network .cache-metric-card {
-    margin-bottom: 30px;
-}
-
-#network .card-header {
-    margin-bottom: 20px;
-}
-
 /* 차트 로딩 상태 */
 .chart-wrapper.loading::before {
     content: "차트 로딩 중...";
@@ -149,6 +117,17 @@
     justify-content: space-between;
     align-items: center;            
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 8px 8px 0 0;
+    padding: 10px 15px;
+    margin: -15px -15px 15px -15px;
+}
+
+.card-header-option {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;            
+    background: linear-gradient(135deg, #669fea 0%, #6286bb 100%);
     color: white;
     border-radius: 8px 8px 0 0;
     padding: 10px 15px;

@@ -100,6 +100,8 @@ logging:
     com.ignite: DEBUG
     org.springframework.web: INFO
     org.springframework.messaging: INFO
+    com.ignite.dashboard.config.WebSocketEventListener: INFO  # WebSocket 연결/해제 로깅
+    com.ignite.dashboard.config.WebSocketConfig: INFO        # WebSocket 설정 로깅
 
 # Actuator 설정 (헬스체크 등)
 management:
@@ -151,6 +153,32 @@ GET http://localhost:8080/actuator/metrics       # 시스템 메트릭
 ws://localhost:8080/ws                          # 실시간 메트릭 스트리밍
 ```
 
+## 📊 WebSocket 모니터링
+
+### 연결 상태 로깅
+애플리케이션은 WebSocket 클라이언트의 연결/해제 이벤트를 자동으로 로깅합니다:
+
+- **연결 이벤트**: 클라이언트 접속 시 세션 ID, 연결 시간, 사용자 정보 로깅
+- **해제 이벤트**: 클라이언트 연결 해제 시 세션 ID, 해제 시간, 사용자 정보 로깅
+- **구독 이벤트**: 클라이언트가 특정 토픽을 구독할 때 로깅
+- **활성 연결 수**: 실시간으로 현재 연결된 클라이언트 수 추적
+
+### 로그 예시
+```
+2024-01-15 10:30:15.123 [http-nio-8080-exec-1] INFO  WebSocketEventListener - === WebSocket 클라이언트 연결됨 ===
+2024-01-15 10:30:15.124 [http-nio-8080-exec-1] INFO  WebSocketEventListener - 세션 ID: abc123def456
+2024-01-15 10:30:15.125 [http-nio-8080-exec-1] INFO  WebSocketEventListener - 연결 시간: 2024-01-15 10:30:15
+2024-01-15 10:30:15.126 [http-nio-8080-exec-1] INFO  WebSocketEventListener - 현재 활성 연결 수: 1
+2024-01-15 10:30:15.127 [http-nio-8080-exec-1] INFO  WebSocketEventListener - =====================================
+```
+
+### 메트릭 수집 시 연결 정보
+메트릭 수집 및 전송 시에도 현재 활성 WebSocket 연결 수가 로깅됩니다:
+
+```
+2024-01-15 10:30:30.456 [scheduling-1] INFO  MetricsScheduler - === 메트릭 수집 및 전송 완료 - 총 소요시간: 1250ms, 활성 연결: 3개 ===
+```
+
 ## 🔧 JMX 연결 방식
 
 ### PID 기반 로컬 연결 (권장)
@@ -181,6 +209,9 @@ src/
 ├── main/
 │   ├── java/com/ignite/dashboard/
 │   │   ├── config/          # 설정 클래스들
+│   │   │   ├── WebSocketConfig.java        # WebSocket 설정
+│   │   │   ├── WebSocketEventListener.java # WebSocket 이벤트 리스너
+│   │   │   └── IgniteProperties.java       # Ignite 설정 속성
 │   │   ├── controller/      # REST API 컨트롤러
 │   │   ├── model/          # 메트릭 모델 클래스들
 │   │   ├── scheduler/      # 메트릭 수집 스케줄러
